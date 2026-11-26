@@ -52,7 +52,7 @@ async def saved_control(event: events.NewMessage.Event) -> None:
     await event.reply("✅ تم التبديل إلى الوضع **التلقائي**")
 
 
-@client.on(events.NewMessage(incoming=True, private=True))
+@client.on(events.NewMessage(incoming=True, func=lambda e: e.is_private))
 async def on_private_msg(event: events.NewMessage.Event) -> None:
   sender = await event.get_sender()
   if not sender or getattr(sender, "bot", False) or getattr(sender, "is_self", False):
