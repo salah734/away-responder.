@@ -1,83 +1,59 @@
-import asyncio
 import os
-import time
-from typing import Dict
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
-from telethon.tl.types import UserStatusOnline
 
-API_ID = int(os.environ.get("API_ID", "0"))
-API_HASH = os.environ.get("API_HASH", "")
-SESSION_STRING = os.environ.get("SESSION_STRING", "")
+API_ID = int(os.environ.get("API_ID", "17204392"))
+API_HASH = os.environ.get("API_HASH", "765abc4c9b099804a41941d479874f1b")
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "1919645767:AAHQY6911NN3MfELUdpJcjOhU3f7A07z5sY").strip()
 
-# الحالات: auto (تلقائي عند عدم الاتصال) | sleep (نائم) | busy (مشغول)
-MODE = os.environ.get("AWAY_MODE", "auto").strip().lower()
-COOLDOWN_SECONDS = int(os.environ.get("COOLDOWN_SECONDS", "3600"))
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN غير موجود في متغيرات البيئة!")
 
-REPLIES: Dict[str, str] = {
-    "sleep": os.environ.get(
-        "SLEEP_MSG", "😴 هذا الشخص نائم حالياً، سأرد عليك فور استيقاظي."
-    ),
-    "busy": os.environ.get(
-        "BUSY_MSG", "⏳ أنا مشغول حالياً، سأعاود التواصل معك في أقرب وقت."
-    ),
+client = TelegramClient(StringSession(), API_ID, API_HASH)
+
+# الأوضاع المتاحة للتحكم من محادثة البوت
+MODES = {
+    "وضع نائم": "😴 الحساب في وضع نائم حالياً، سأرد عليك فور استيقاظي.",
+    "وضع مشغول": "⏳ الحساب في وضع مشغول حالياً، سأعاود التواصل معك قريباً.",
+    "وضع تلقائي": "🤖 تم تفعيل الوضع التلقائي، شكراً لرسالتك وسيتم الرد عليك في أقرب وقت.",
 }
 
-if not API_ID or not API_HASH or not SESSION_STRING:
-  raise RuntimeError(
-      "يرجى ضبط API_ID و API_HASH و SESSION_STRING في Railway."
-  )
-
-client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
-last_replied: Dict[int, float] = {}
-
-
-async def is_offline() -> bool:
-  me = await client.get_me()
-  return not isinstance(me.status, UserStatusOnline)
-
-
-@client.on(events.NewMessage(outgoing=True, chats="me"))
-async def saved_control(event: events.NewMessage.Event) -> None:
-  global MODE
-  txt = (event.raw_text or "").strip()
-  if txt == "وضع نائم":
-    MODE = "sleep"
-    await event.reply("✅ تم التبديل إلى وضع: **نائم**")
-  elif txt == "وضع مشغول":
-    MODE = "busy"
-    await event.reply("✅ تم التبديل إلى وضع: **مشغول**")
-  elif txt == "وضع تلقائي":
-    MODE = "auto"
-    await event.reply("✅ تم التبديل إلى الوضع **التلقائي**")
+current_mode = "وضع مشغول"
+replied_users = set()
 
 
 @client.on(events.NewMessage(incoming=True, func=lambda e: e.is_private))
-async def on_private_msg(event: events.NewMessage.Event) -> None:
-  sender = await event.get_sender()
-  if not sender or getattr(sender, "bot", False) or getattr(sender, "is_self", False):
-    return
+async def handle_private_message(event):
+    global current_mode
+    text = (event.raw_text or "").strip()
 
-  if MODE in ("sleep", "busy"):
-    chosen_mode = MODE
-  else:
-    if not await is_offline():
-      return
-    chosen_mode = "sleep"
+    # أوامر تغيير الوضع من المستخدم
+    if text in MODES:
+        current_mode = text
+        replied_users.clear()
+        await event.reply(f"✅ تم تغيير الوضع إلى: **{current_mode}**")
+        return
 
-  now = time.monotonic()
-  if now - last_replied.get(sender.id, 0.0) < COOLDOWN_SECONDS:
-    return
+    if text == "ايقاف الرد" or text == "إيقاف الرد":
+        current_mode = "متوقف"
+        await event.reply("🛑 تم إيقاف الرد التلقائي.")
+        return
 
-  last_replied[sender.id] = now
-  await event.reply(REPLIES.get(chosen_mode, REPLIES["sleep"]))
+    if text == "حالة":
+        await event.reply(f"📌 الوضع الحالي: **{current_mode}**")
+        return
+
+    # الرد التلقائي عند تفعيل وضع من الأوضاع
+    if current_mode in MODES and event.sender_id not in replied_users:
+        replied_users.add(event.sender_id)
+        await event.reply(MODES[current_mode])
 
 
-async def main() -> None:
-  await client.start()
-  print("✅ الرد التلقائي على الحساب يعمل الآن...")
-  await client.run_until_disconnected()
+async def main():
+    await client.start(bot_token=BOT_TOKEN)
+    print("✅ البوت يعمل الآن بنجاح عبر BOT_TOKEN...")
+    await client.run_until_disconnected()
 
 
 if __name__ == "__main__":
-  asyncio.run(main())
+    client.loop.run_until_complete(main())
